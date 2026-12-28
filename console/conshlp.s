@@ -1,16 +1,18 @@
-         TITLE 'CONSHLP - MVS CONSOLE MODIFY/STOP/WTO HELPER'
+         TITLE 'CONSHLP - MVS NON-BLOCKING CONSOLE & WTO HELPER'
 *
 * C PROTOTYPES:
 *   void *consinit(int cib_limit);
 *   int   conspoll(void *comm_ptr, char *buf, int max_len);
 *   void  conswait(void *comm_ptr);
 *   void  conswto(const char *msg);
+*   void  consslp(int centiseconds);
 *
 CONSHLP  CSECT
          ENTRY CONSINIT
          ENTRY CONSPOLL
          ENTRY CONSWAIT
          ENTRY CONSWTO
+         ENTRY CONSSLP
 *
 *---------------------------------------------------------------------*
 * CONSINIT(int cib_limit)                                             *
@@ -43,7 +45,7 @@ SETCIB   QEDIT ORIGIN=(R6),CIBCTR=(R4) ALLOW MODIFY COMMANDS
 *
 *---------------------------------------------------------------------*
 * CONSWAIT(void *comm_ptr)                                            *
-*   Suspends task until operator issues F or P command.               *
+*   Blocking wait until operator issues F or P command.               *
 *---------------------------------------------------------------------*
 CONSWAIT STM   R14,R12,12(R13)
          LR    R12,R15
@@ -56,7 +58,7 @@ CONSWAIT STM   R14,R12,12(R13)
 *
 *---------------------------------------------------------------------*
 * CONSPOLL(void *comm_ptr, char *buf, int max_len)                    *
-*   Checks CIB chain. Returns:                                        *
+*   Non-blocking check of CIB chain. Returns:                         *
 *     0 = No command pending                                          *
 *     1 = MODIFY (F) received; command copied to buf (NUL-terminated) *
 *     2 = STOP (P) received                                           *
@@ -157,10 +159,35 @@ WTODONE  L     R13,4(,R13)
          LM    R0,R12,20(R13)
          BR    R14
 *
+*---------------------------------------------------------------------*
+* CONSSLP(int centiseconds)                                           *
+*   Yields CPU via STIMER WAIT for the given hundredths of a second   *
+*   (e.g., 25 = 0.25 seconds).                                        *
+*---------------------------------------------------------------------*
+CONSSLP  STM   R14,R12,12(R13)
+         LR    R12,R15
+         USING CONSSLP,R12
+         LR    R10,R13
+         LA    R13,SAVEAREA
+         ST    R10,4(,R13)
+         ST    R13,8(,R10)
+*
+         L     R2,0(,R1)              R2 = CENTISECONDS (BIN)
+         LTR   R2,R2                  SKIP IF <= 0
+         BNP   SLPDONE
+         ST    R2,BINTVL              STORE IN FULLWORD FOR STIMER
+         STIMER WAIT,BINTVL=BINTVL
+*
+SLPDONE  L     R13,4(,R13)
+         L     R14,12(,R13)
+         LM    R0,R12,20(R13)
+         BR    R14
+*
 MOVEDATA MVC   0(0,R6),CIBDATA
 MOVEWTO  MVC   WTOTEXT(0),0(R2)
 *
 COMMADDR DS    F
+BINTVL   DS    F
 SAVEAREA DS    18F
 *
 * WTO PARAMETER LIST BUFFER (128 BYTES MAX = 4 HEADER + 124 TEXT)
