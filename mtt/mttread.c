@@ -72,11 +72,6 @@ int main(void)
             return 8;
         }
 
-        if (again) {
-            header();
-        }
-        again = 1;
-
         list = cmtt_get_array(cmtt);        /* oldest first     */
         n = list ? array_count(&list) : 0;
 
@@ -85,10 +80,15 @@ int main(void)
                 first = 0;          /* start: print everything  */
             } else {
                 first = first_new(cmtt, list, n);
-                if (first < 0) {
-                    printf("*** messages may have been missed\n");
-                    first = 0;
-                }
+            }
+
+            /* no header on the first pass or when nothing is new */
+            if (again && first != (int)n) {
+                header();
+            }
+            if (first < 0) {
+                printf("*** messages may have been missed\n");
+                first = 0;
             }
 
             for (i = (unsigned)first; i < n; i++) {
@@ -99,6 +99,7 @@ int main(void)
             remember(cmtt, list[n - 1]);
         }
         fflush(stdout);
+        again = 1;
 
         cmtt_free(&cmtt);
         sleep(INTERVAL);
