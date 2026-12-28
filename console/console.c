@@ -4,42 +4,41 @@
 extern void *consinit(int cib_limit);
 extern void  conswait(void *comm_ptr);
 extern int   conspoll(void *comm_ptr, char *buf, int max_len);
+extern void  conswto(const char *msg);
 
 int main(void) {
     void *comm;
     char cmd[128];
+    char reply[124];
     int running = 1;
 
-    /* Allow up to 4 queued MODIFY commands */
     comm = consinit(4);
     if (!comm) {
-        printf("Failed to initialize MVS console interface.\n");
+        conswto("CONS001E FAILED TO INITIALIZE CONSOLE INTERFACE");
         return 8;
     }
 
-    printf("Server ready. Use F <jobname>,<cmd> or P <jobname>.\n");
-    fflush(stdout);
+    conswto("CONS000I SERVER READY. USE F <JOB>,CMD OR P <JOB>");
 
     while (running) {
-        /* Block until F or P command arrives */
         conswait(comm);
 
-        /* Drain all queued CIBs */
         int rc;
         while ((rc = conspoll(comm, cmd, sizeof(cmd))) != 0) {
             if (rc == 1) {
-                /* MVS automatically folds unquoted F text to EBCDIC uppercase */
-                printf("Received MODIFY command: [%s]\n", cmd);
+                snprintf(reply, sizeof(reply), "CONS002I RECEIVED: %s", cmd);
+                conswto(reply);
+
                 if (strcmp(cmd, "STATUS") == 0) {
-                    printf("Status: Active and healthy.\n");
+                    conswto("CONS003I STATUS: ACTIVE AND HEALTHY");
                 } else if (strcmp(cmd, "QUIT") == 0) {
+                    conswto("CONS004I SHUTTING DOWN ON MODIFY QUIT");
                     running = 0;
                 }
             } else if (rc == 2) {
-                printf("Received STOP command. Shutting down.\n");
+                conswto("CONS005I SHUTTING DOWN ON STOP COMMAND");
                 running = 0;
             }
-            fflush(stdout);
         }
     }
 
